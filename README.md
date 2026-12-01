@@ -1,157 +1,125 @@
 # NeverlandEvolved API
 
-Ett ASP.NET Core Web API byggt med Clean Architecture, CQRS och JWT-autentisering.
+**An ASP.NET Core Web API built with Clean Architecture, CQRS and JWT authentication.**
 
-## Teknikstack
+It manages games, users and reviews. It is the second version of [NeverlandEvolved](https://github.com/Jocke-1994/NeverlandEvolved), rebuilt to practise a layered architecture where every request goes through MediatR.
 
-- **.NET 10** — ramverk
-- **Entity Framework Core 10** — ORM mot SQL Server
-- **MediatR** — CQRS-mönster (Commands & Queries)
-- **AutoMapper** — mappning mellan entiteter och DTOs
-- **FluentValidation** — validering via MediatR Pipeline Behavior
-- **JWT Bearer** — autentisering och rollbaserad åtkomstkontroll (RBAC)
+## Tech stack
 
----
+| Part | Technology |
+|:---|:---|
+| **Framework** | .NET 10, ASP.NET Core Web API |
+| **Data** | Entity Framework Core 10, SQL Server |
+| **CQRS** | MediatR: commands and queries |
+| **Mapping** | AutoMapper between entities and DTOs |
+| **Validation** | FluentValidation, run as a MediatR pipeline behaviour |
+| **Auth** | JWT bearer tokens with role-based access control |
 
-## Projektstruktur (Clean Architecture)
+## Architecture
 
 ```
 NeverlandEvolved.API/
-├── NeverlandEvolved.API/           # Presentationslagret — Controllers, Middleware, Program.cs
-├── NeverlandEvolved.Application/   # Applikationslagret — Commands, Queries, DTOs, Validators
-├── NeverlandEvolved.Domain/        # Domänlagret — Entiteter, Interface-kontrakt
-└── NeverlandEvolved.Infrastructure/# Infrastrukturlagret — EF Core, Repositories, Migrations
+├── NeverlandEvolved.API/             presentation: controllers, middleware, Program.cs
+├── NeverlandEvolved.Application/     application: commands, queries, DTOs, validators
+├── NeverlandEvolved.Domain/          domain: entities and interfaces
+└── NeverlandEvolved.Infrastructure/  infrastructure: EF Core, repositories, migrations
 ```
 
-Varje lager har ett tydligt ansvar och känner bara till lagren innanför sig — `API` känner till `Application`, men aldrig tvärtom.
+Each layer only knows about the layers inside it. `API` knows about `Application`, never the other way around.
 
----
+### How a request flows
 
-## Kom igång
+```
+HTTP request
+    ↓
+Controller           receives the request, sends a command or query through MediatR
+    ↓
+ValidationBehavior   runs FluentValidation automatically, returns 400 on errors
+    ↓
+Handler              runs the logic and calls the repository
+    ↓
+Repository           talks to the database through EF Core
+    ↓
+HTTP response        the handler returns a DTO, the controller returns 200, 201 or 204
+```
 
-### Krav
-- .NET 10 SDK
-- SQL Server eller LocalDB
+Exceptions are turned into consistent error responses by a global exception-handling middleware.
 
-### Installation
+## Endpoints
 
-1. Klona repot
-2. Öppna `appsettings.Development.json` och kontrollera att anslutningssträngen stämmer
-3. Kör migrations för att skapa databasen:
+### Authentication
+
+| Method | URL | Description | Auth |
+|:---|:---|:---|:---|
+| POST | `/api/auth/login` | Log in and get a JWT | No |
+
+```json
+{ "username": "admin", "password": "your-password" }
+```
+
+### Games
+
+| Method | URL | Description | Auth |
+|:---|:---|:---|:---|
+| GET | `/api/games` | Get all games | No |
+| GET | `/api/games/{id}` | Get one game | No |
+| POST | `/api/games` | Create a game | No |
+| PUT | `/api/games/{id}` | Update a game | Admin |
+| DELETE | `/api/games/{id}` | Delete a game | Admin |
+
+```json
+{ "title": "The Legend of Zelda", "genre": "Action-Adventure", "price": 499.00 }
+```
+
+### Users
+
+| Method | URL | Description | Auth |
+|:---|:---|:---|:---|
+| GET | `/api/users` | Get all users | No |
+| GET | `/api/users/{id}` | Get one user | No |
+| POST | `/api/users` | Create a user | No |
+
+```json
+{ "username": "johndoe", "email": "john@example.com", "password": "secret123" }
+```
+
+### Reviews
+
+| Method | URL | Description | Auth |
+|:---|:---|:---|:---|
+| POST | `/api/reviews` | Create a review | No |
+
+```json
+{ "rating": 5, "comment": "Fantastic game!", "gameId": 1, "userId": 1 }
+```
+
+## Authentication
+
+Protected endpoints need an `Authorization` header with a valid token from `POST /api/auth/login`:
+
+```
+Authorization: Bearer <your-token>
+```
+
+There are two roles. **User** is the default for new users. **Admin** is required to update or delete games.
+
+## Run locally
+
+You need the .NET 10 SDK and SQL Server or LocalDB.
+
+1. Clone the repo and check the connection string in `appsettings.Development.json`.
+2. Create the database:
    ```bash
    dotnet ef database update --project NeverlandEvolved.Infrastructure --startup-project NeverlandEvolved.API
    ```
-4. Starta API:et:
+3. Start the API:
    ```bash
    dotnet run --project NeverlandEvolved.API
    ```
 
----
+Run the commands from the `NeverlandEvolved.API/` folder that contains the solution.
 
-## Endpoints
+## Next steps
 
-### Autentisering
-
-| Metod | URL | Beskrivning | Kräver auth |
-|-------|-----|-------------|-------------|
-| POST | `/api/auth/login` | Logga in och få JWT-token | Nej |
-
-**Request body:**
-```json
-{
-  "username": "admin",
-  "password": "dittlösenord"
-}
-```
-
----
-
-### Spel (Games)
-
-| Metod | URL | Beskrivning | Kräver auth |
-|-------|-----|-------------|-------------|
-| GET | `/api/games` | Hämta alla spel | Nej |
-| GET | `/api/games/{id}` | Hämta ett spel | Nej |
-| POST | `/api/games` | Skapa ett nytt spel | Nej |
-| PUT | `/api/games/{id}` | Uppdatera ett spel | Ja (Admin) |
-| DELETE | `/api/games/{id}` | Ta bort ett spel | Ja (Admin) |
-
-**Exempel — skapa spel:**
-```json
-{
-  "title": "The Legend of Zelda",
-  "genre": "Action-Adventure",
-  "price": 499.00
-}
-```
-
----
-
-### Användare (Users)
-
-| Metod | URL | Beskrivning | Kräver auth |
-|-------|-----|-------------|-------------|
-| GET | `/api/users` | Hämta alla användare | Nej |
-| GET | `/api/users/{id}` | Hämta en användare | Nej |
-| POST | `/api/users` | Skapa en ny användare | Nej |
-
-**Exempel — skapa användare:**
-```json
-{
-  "username": "johndoe",
-  "email": "john@example.com",
-  "password": "hemligt123"
-}
-```
-
----
-
-### Recensioner (Reviews)
-
-| Metod | URL | Beskrivning | Kräver auth |
-|-------|-----|-------------|-------------|
-| POST | `/api/reviews` | Skapa en recension | Nej |
-
-**Exempel — skapa recension:**
-```json
-{
-  "rating": 5,
-  "comment": "Fantastiskt spel!",
-  "gameId": 1,
-  "userId": 1
-}
-```
-
----
-
-## Autentisering med JWT
-
-Skyddade endpoints kräver en `Authorization`-header med en giltig JWT-token:
-
-```
-Authorization: Bearer <din-token>
-```
-
-Logga in via `POST /api/auth/login` för att få en token.
-
-### Roller
-- **User** — standardroll för alla nya användare
-- **Admin** — krävs för att uppdatera eller ta bort spel
-
----
-
-## Arkitekturflöde
-
-```
-HTTP Request
-    ↓
-Controller          (tar emot request, skickar Command/Query via MediatR)
-    ↓
-ValidationBehavior  (FluentValidation körs automatiskt — kastar 400 vid fel)
-    ↓
-Handler             (utför logiken, anropar Repository)
-    ↓
-Repository          (kommunicerar med databasen via EF Core)
-    ↓
-HTTP Response       (Handler returnerar DTO → Controller returnerar 200/201/204)
-```
+- Hash passwords (for example with BCrypt) before they are stored. Today they are stored as entered.
+- Add tests for the handlers and validators.
